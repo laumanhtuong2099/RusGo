@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RusGo — Học Tiếng Nga 7 Ngày Đầu (Từ Số 0)</title>
+  <title>RusGo v1.2 — Học Tiếng Nga 7 Ngày Đầu (Cel-Shaded)</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script>
     tailwind.config = {
@@ -1042,6 +1042,7 @@
     let audioCtx = null;
     let ruVoice = null;
     let activeHtmlAudio = null;
+    let activeUtterance = null;
     let isSpeakingNow = false;
     let lastSpeakStatus = 'Sẵn sàng';
 
@@ -1146,6 +1147,7 @@
           });
         }
         const u = new SpeechSynthesisUtterance(cleanText);
+        activeUtterance = u; // Prevent Chrome GC mid-speech cutoff bug
         u.lang = 'ru-RU';
         u.rate = Math.max(0.5, Math.min(1.25, rate));
         u.pitch = 1.0;
@@ -1153,7 +1155,7 @@
         lastSpeakStatus = v ? v.name : 'Trình duyệt mặc định';
         let started = false;
         u.onstart = () => { started = true; setSpeakingUi(true, btnEl); };
-        u.onend = () => { setSpeakingUi(false, null); };
+        u.onend = () => { activeUtterance = null; setSpeakingUi(false, null); };
         u.onerror = () => {
           setSpeakingUi(false, null);
           if (allowFallback && !started) {
@@ -1260,9 +1262,11 @@
     }
 
     function celebrate() {
-      if (typeof confetti === 'function') {
-        confetti({ particleCount: 90, spread: 75, origin: { y: 0.6 } });
-      }
+      try {
+        if (typeof confetti === 'function') {
+          confetti({ particleCount: 90, spread: 75, origin: { y: 0.6 } });
+        }
+      } catch (e) {}
     }
 
     /* =====================================================================
@@ -1399,9 +1403,11 @@
     });
 
     function refreshIcons() {
-      if (window.lucide && typeof window.lucide.createIcons === 'function') {
-        window.lucide.createIcons();
-      }
+      try {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      } catch (e) {}
     }
 
     /* =====================================================================
@@ -1527,7 +1533,7 @@
               <div>
                 <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#FFE066] text-[#1E243B] border-2 border-[#1E243B] shadow-[0_2px_0_#1E243B] text-xs font-extrabold mb-3">
                   <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#D62839]"></i>
-                  RusGo v3 • Cel-Shaded Edition
+                  RusGo v1.2 • Stable Web Edition
                 </div>
                 <h1 class="text-2xl sm:text-4xl font-bold leading-tight text-[#1E243B] drop-shadow-[0_2px_0_#FFFFFF]">
                   Приве́т, ${esc(state.profile.name)}!
@@ -1908,16 +1914,51 @@
         drawCloud(((t * 14) % (W + 160)) - 80, 56, 0.85);
         drawCloud(((t * 9 + W * 0.55) % (W + 180)) - 90, 96, 0.72);
 
-        // Only draw St. Basil skyline + Masha on right side when wide enough
-        if (W >= 540) {
-          drawDomeTower(W - 260, 54, 92, '#FFF1F2', '#EF4444', '#FEF08A');
+        // Rolling green cel-shaded hill base
+        ctx.save();
+        ctx.fillStyle = dark ? '#1E3A5F' : '#86EFAC';
+        ctx.strokeStyle = '#1E243B';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, H + 4);
+        ctx.quadraticCurveTo(W * 0.45, H - 46, W, H - 14);
+        ctx.lineTo(W, H + 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Floating Cyrillic letter balloons in background
+        const drawBalloon = (bx, by, letter, col) => {
+          const byOff = Math.sin(t * 1.9 + bx * 0.02) * 5;
+          ctx.save();
+          ctx.translate(bx, by + byOff);
+          ctx.strokeStyle = '#1E243B';
+          ctx.lineWidth = 2.5;
+          ctx.fillStyle = col;
+          ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.35)';
+          ctx.beginPath(); ctx.arc(-5, -5, 5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 17px Fredoka, Nunito, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(letter, 0, 1);
+          ctx.restore();
+        };
+
+        // Draw St. Basil skyline cleanly behind Masha on right side (zero overlap!)
+        if (W >= 620) {
+          drawBalloon(W - 315, 76, 'Я', '#EF4444');
+          drawBalloon(W - 25, 118, 'Д', '#3B82F6');
+          drawDomeTower(W - 265, 52, 86, '#FFF1F2', '#EF4444', '#FEF08A');
           drawDomeTower(W - 196, 66, 128, '#FFFFFF', '#2563EB', '#93C5FD');
-          drawDomeTower(W - 125, 58, 104, '#FEF9C3', '#10B981', '#A7F3D0');
-          drawDomeTower(W - 60, 48, 84, '#FFE4E6', '#F59E0B', '#FEF08A');
-          drawMatryoshka(W - 230, H - 62, t);
-        } else {
-          drawDomeTower(W - 58, 52, 92, '#FFFFFF', '#2563EB', '#93C5FD');
-          drawMatryoshka(W - 115, H - 56, t);
+          drawDomeTower(W - 122, 56, 98, '#FEF9C3', '#10B981', '#A7F3D0');
+          drawDomeTower(W - 58, 46, 78, '#FFE4E6', '#F59E0B', '#FEF08A');
+          // Foreground cute Masha Matryoshka with clear silhouette
+          drawMatryoshka(W - 148, H - 64, t);
+        } else if (W >= 460) {
+          drawDomeTower(W - 60, 52, 92, '#FFFFFF', '#2563EB', '#93C5FD');
+          drawMatryoshka(W - 135, H - 60, t);
         }
 
         raf = requestAnimationFrame(renderFrame);
@@ -4340,8 +4381,8 @@
     let lastAiResult = null;
     let userRecAudioUrl = null;
 
-    let speakMode = 'mic'; // 'mic' | 'upload' | 'shadow' | 'text'
-    let micBlockedHint = '';
+    let speakMode = 'speech'; // 'speech' | 'record' | 'shadow' | 'upload' | 'text'
+    let micHintState = '';
 
     function renderSpeakCoach(root) {
       const target = speakTargetPhrase;
@@ -4358,37 +4399,35 @@
       const bestSaved = state.speakingScores[normRuForScore(target.plain)] || 0;
 
       const modes = [
-        { id: 'mic', label: '🎙 Thu âm Mic' },
+        { id: 'speech', label: '🎙 Chấm giọng AI' },
+        { id: 'record', label: '🔴 Ghi âm nghe lại' },
         { id: 'shadow', label: '🔁 Nhại theo mẫu' },
-        { id: 'upload', label: '📁 Tải file ghi âm' },
-        { id: 'text', label: '⌨️ Chấm AI (không cần Mic)' }
+        { id: 'upload', label: '📁 Tải file' },
+        { id: 'text', label: '⌨️ Chấm bằng chữ' }
       ];
 
       root.innerHTML = `
         <div class="space-y-5 anim-in max-w-3xl mx-auto">
           <div>
             <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D1FAE5] text-[#065F46] border-2 border-[#1E243B] text-xs font-extrabold mb-2">
-              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> AI Pronunciation Studio
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> AI Pronunciation Studio v1.2
             </div>
-            <h1 class="text-2xl sm:text-3xl font-bold">Ghi âm & Chấm điểm Phát âm AI</h1>
-            <p class="text-sm text-[var(--text-sub)] mt-1 font-semibold">Nghe mẫu, nhại lại, tải file ghi âm hoặc thu âm trực tiếp để AI chấm 0–100 soi từng từ!</p>
+            <h1 class="text-2xl sm:text-3xl font-bold">Luyện nói & Chấm điểm Phát âm AI</h1>
+            <p class="text-sm text-[var(--text-sub)] mt-1 font-semibold">Đã tách riêng <b>Chấm giọng AI</b> và <b>Ghi âm nghe lại</b> để hết hoàn toàn lỗi xung đột micro trên Chrome/Safari/Web!</p>
           </div>
 
-          <!-- Quick phrase picker -->
           <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-            ${quickSamples.map(s => `<button data-spick="${esc(s.plain)}" data-sru="${esc(s.ru)}" data-sphon="${esc(s.phon)}" data-svi="${esc(s.vi)}" class="shrink-0 px-3.5 py-2 rounded-2xl text-xs font-extrabold transition ${stripStressMarks(target.plain) === s.plain ? 'bg-[#D62839] text-white cel-chip' : 'surface-card hover:border-ruby-500'}">${s.plain}</button>`).join('')}
+            ${quickSamples.map(q => `<button data-spick="${esc(q.plain)}" data-sru="${esc(q.ru)}" data-sphon="${esc(q.phon)}" data-svi="${esc(q.vi)}" class="shrink-0 px-3.5 py-2 rounded-2xl text-xs font-extrabold transition ${stripStressMarks(target.plain) === q.plain ? 'bg-[#D62839] text-white cel-chip' : 'surface-card hover:border-ruby-500'}">${q.plain}</button>`).join('')}
           </div>
 
-          <!-- Mode Switcher -->
-          <div class="flex gap-2 overflow-x-auto no-scrollbar surface-muted p-1.5 rounded-2xl">
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar surface-muted p-1.5 rounded-2xl">
             ${modes.map(m => `<button data-spmode="${m.id}" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${speakMode === m.id ? 'surface-card text-[#D62839]' : 'text-[var(--text-sub)] hover:text-[var(--text-main)]'}">${m.label}</button>`).join('')}
           </div>
 
-          <!-- Target Card -->
           <div class="surface-card rounded-[28px] p-6 text-center space-y-5 game-arena-bg">
             <div class="flex items-center justify-between text-xs font-extrabold">
               <span class="px-3 py-1 rounded-full surface-muted">Câu mục tiêu</span>
-              <span class="text-emerald-600 dark:text-emerald-400">Cao nhất: ${bestSaved}/100</span>
+              <span class="text-emerald-600 dark:text-emerald-400">Điểm cao nhất: ${bestSaved}/100</span>
             </div>
             <div>
               <div class="text-3xl sm:text-4xl font-extrabold tracking-tight">${esc(target.ru)}</div>
@@ -4406,11 +4445,9 @@
               ${userRecAudioUrl ? `<button id="sp-play-mine" class="cel-btn px-4 py-2 rounded-2xl bg-[#34D399] text-[#1E243B] text-xs font-extrabold flex items-center gap-1.5"><i data-lucide="play" class="w-4 h-4"></i> Nghe giọng bạn</button>` : ''}
             </div>
 
-            <!-- Dynamic Mode Body -->
             <div id="sp-mode-body" class="pt-1"></div>
           </div>
 
-          <!-- AI Scoring Result -->
           <div id="sp-result-area">
             ${lastAiResult ? renderAiResultHtml(lastAiResult) : ''}
           </div>
@@ -4421,6 +4458,7 @@
       root.querySelectorAll('[data-spick]').forEach(b => {
         b.addEventListener('click', () => {
           lastAiResult = null;
+          micHintState = '';
           speakTargetPhrase = { ru: b.dataset.sru, plain: b.dataset.spick, phon: b.dataset.sphon, vi: b.dataset.svi };
           renderSpeakCoach(root);
         });
@@ -4428,6 +4466,7 @@
       root.querySelectorAll('[data-spmode]').forEach(b => {
         b.addEventListener('click', () => {
           stopActiveGame();
+          micHintState = '';
           speakMode = b.dataset.spmode;
           renderSpeakCoach(root);
         });
@@ -4451,164 +4490,220 @@
 
       const mb = document.getElementById('sp-mode-body');
 
-      if (speakMode === 'mic') {
+      // MODE 1: SPEECH RECOGNITION ONLY (NO getUserMedia double-lock!)
+      if (speakMode === 'speech') {
+        const hintMessages = {
+          'not-allowed': 'Trình duyệt đang chặn quyền Micro (not-allowed). Nếu mở trên web HTTPS, bấm biểu tượng ổ khóa trên thanh địa chỉ → Cho phép Micro.',
+          'no-speech': 'Không nghe thấy tiếng nói rõ ràng. Hãy bấm nút tròn, đợi 0.5 giây rồi đọc to gần micro nhé!',
+          'network': 'Dịch vụ nhận diện giọng nói cần kết nối mạng ổn định (hoặc thử tab "Chấm bằng chữ" / "Nhại theo mẫu").',
+          'unsupported': 'Trình duyệt này chưa hỗ trợ SpeechRecognition tiếng Nga. Hãy dùng Chrome/Edge bản mới hoặc tab "Ghi âm nghe lại" / "Chấm bằng chữ"!'
+        };
         mb.innerHTML = `
           <div class="space-y-4">
-            <div class="rounded-2xl overflow-hidden bg-[#1E243B] border-[2.5px] border-[#1E243B] h-24 relative">
-              <canvas id="sp-wave" class="w-full h-full block"></canvas>
-              <div id="sp-status" class="absolute inset-0 flex items-center justify-center text-xs font-bold text-slate-200 px-3 pointer-events-none">
-                ${micBlockedHint ? 'Micro đang bị chặn ở khung xem trước — dùng nút bên dưới để mở chế độ không cần Mic!' : (hasMicApi ? 'Bấm nút Micro tròn bên dưới để bắt đầu thu âm' : 'Trình duyệt này chưa có API Micro')}
+            <div class="p-4 rounded-2xl bg-[#1E243B] border-2 border-[#1E243B] text-white space-y-2">
+              <div class="flex items-center justify-center gap-1 text-[#FFE066] h-5" id="sr-eq">
+                <span class="eq-bar opacity-30" data-eq-live="1"></span>
+                <span class="eq-bar opacity-30" data-eq-live="1"></span>
+                <span class="eq-bar opacity-30" data-eq-live="1"></span>
+                <span class="eq-bar opacity-30" data-eq-live="1"></span>
+                <span class="eq-bar opacity-30" data-eq-live="1"></span>
               </div>
+              <div id="sr-status" class="text-xs font-bold text-slate-200">
+                ${hasSR ? 'Bấm nút Micro tròn để nói trực tiếp (chỉ dùng 1 luồng nhận diện, không bị xung đột!)' : hintMessages.unsupported}
+              </div>
+              <div id="sr-live-text" class="text-xs font-mono font-bold text-[#93C5FD] min-h-[16px]"></div>
             </div>
-            ${micBlockedHint ? `
-              <div class="p-4 rounded-2xl bg-[#FFF3CD] text-[#1E243B] border-2 border-[#1E243B] text-left text-xs space-y-2">
-                <div class="font-extrabold flex items-center gap-1.5 text-[#B45309]">
-                  <i data-lucide="shield-alert" class="w-4 h-4"></i> Cách khắc phục lỗi cấp quyền Micro (rất dễ!):
-                </div>
-                <p>Khung xem trước hiện tại thường <b>khóa quyền micro theo chính sách bảo mật</b>. Bạn có 3 cách dùng ngay lập tức:</p>
-                <div class="flex flex-wrap gap-2 pt-1">
-                  <button id="sp-switch-text" class="px-3 py-1.5 rounded-xl bg-[#1D4ED8] text-white font-bold">Chấm AI không cần Mic</button>
-                  <button id="sp-switch-upload" class="px-3 py-1.5 rounded-xl bg-[#059669] text-white font-bold">Tải file ghi âm (.mp3/.wav)</button>
-                  <button id="sp-switch-shadow" class="px-3 py-1.5 rounded-xl bg-[#D62839] text-white font-bold">Nhại theo mẫu</button>
+
+            ${micHintState ? `
+              <div class="p-3.5 rounded-2xl bg-[#FFF3CD] text-[#1E243B] border-2 border-[#1E243B] text-left text-xs space-y-2">
+                <div class="font-extrabold text-[#B45309]">Mẹo nhỏ:</div>
+                <p>${hintMessages[micHintState] || micHintState}</p>
+                <div class="flex flex-wrap gap-2">
+                  <button id="sr-go-shadow" class="px-3 py-1.5 rounded-xl bg-[#D62839] text-white font-bold">Nhại theo mẫu</button>
+                  <button id="sr-go-text" class="px-3 py-1.5 rounded-xl bg-[#1D4ED8] text-white font-bold">Chấm bằng chữ</button>
                 </div>
               </div>
             ` : ''}
+
             <div class="flex justify-center">
-              <button id="sp-mic-btn" class="cel-btn w-20 h-20 rounded-full bg-[#D62839] hover:bg-[#e11d48] text-white flex items-center justify-center">
+              <button id="sr-btn" class="cel-btn w-20 h-20 rounded-full bg-[#D62839] hover:bg-[#e11d48] text-white flex items-center justify-center">
                 <i data-lucide="mic" class="w-9 h-9"></i>
               </button>
             </div>
-            <div id="sp-live-text" class="text-xs font-mono font-bold text-[#1D4ED8] dark:text-blue-400 min-h-[18px]"></div>
           </div>
         `;
-        document.getElementById('sp-switch-text')?.addEventListener('click', () => { speakMode = 'text'; renderSpeakCoach(root); });
-        document.getElementById('sp-switch-upload')?.addEventListener('click', () => { speakMode = 'upload'; renderSpeakCoach(root); });
-        document.getElementById('sp-switch-shadow')?.addEventListener('click', () => { speakMode = 'shadow'; renderSpeakCoach(root); });
+        document.getElementById('sr-go-shadow')?.addEventListener('click', () => { speakMode = 'shadow'; renderSpeakCoach(root); });
+        document.getElementById('sr-go-text')?.addEventListener('click', () => { speakMode = 'text'; renderSpeakCoach(root); });
 
-        const canvas = document.getElementById('sp-wave');
-        const wCtx = canvas.getContext('2d');
-        const rect = canvas.parentElement.getBoundingClientRect();
-        canvas.width = Math.max(260, Math.floor(rect.width));
-        canvas.height = Math.floor(rect.height);
+        let rec = null, active = false, stopped = false, finals = [];
+        const setEq = (on) => document.querySelectorAll('#sr-eq .eq-bar').forEach(el => { el.classList.toggle('opacity-100', on); el.classList.toggle('opacity-30', !on); });
 
-        let recording = false, rec = null, mediaRecorder = null, stream = null, analyser = null, rafWave = null, chunks = [];
-        const drawIdle = () => {
-          wCtx.fillStyle = '#1E243B';
-          wCtx.fillRect(0, 0, canvas.width, canvas.height);
-          wCtx.strokeStyle = '#60A5FA';
-          wCtx.lineWidth = 3;
-          wCtx.beginPath();
-          wCtx.moveTo(0, canvas.height / 2);
-          wCtx.lineTo(canvas.width, canvas.height / 2);
-          wCtx.stroke();
-        };
-        drawIdle();
-
-        const drawLive = () => {
-          if (!recording || !analyser) return;
-          const buf = new Uint8Array(analyser.frequencyBinCount);
-          analyser.getByteTimeDomainData(buf);
-          wCtx.fillStyle = '#1E243B';
-          wCtx.fillRect(0, 0, canvas.width, canvas.height);
-          wCtx.strokeStyle = '#FFE066';
-          wCtx.lineWidth = 4;
-          wCtx.beginPath();
-          const slice = canvas.width / buf.length;
-          let x = 0;
-          for (let i = 0; i < buf.length; i++) {
-            const y = ((buf[i] / 128.0) * canvas.height) / 2;
-            if (i === 0) wCtx.moveTo(x, y); else wCtx.lineTo(x, y);
-            x += slice;
-          }
-          wCtx.stroke();
-          rafWave = requestAnimationFrame(drawLive);
-        };
-
-        const stopRec = () => {
-          recording = false;
-          if (rafWave) cancelAnimationFrame(rafWave);
+        const stopSR = () => {
+          if (stopped) return;
+          stopped = true;
+          active = false;
+          setEq(false);
+          document.getElementById('sr-btn')?.classList.remove('mic-recording');
           try { if (rec) rec.stop(); } catch (e) {}
-          try { if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop(); } catch (e) {}
-          try { if (stream) stream.getTracks().forEach(t => t.stop()); } catch (e) {}
-          document.getElementById('sp-mic-btn')?.classList.remove('mic-recording');
-          drawIdle();
         };
 
-        document.getElementById('sp-mic-btn').addEventListener('click', async () => {
-          if (recording) return stopRec();
-          if (!hasMicApi) {
-            micBlockedHint = 'no-api';
+        document.getElementById('sr-btn').addEventListener('click', () => {
+          if (active) { stopSR(); return; }
+          if (!hasSR) { micHintState = 'unsupported'; renderSpeakCoach(root); return; }
+          stopAllSpeech();
+          const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          rec = new SR();
+          rec.lang = 'ru-RU';
+          rec.continuous = false;
+          rec.interimResults = true;
+          rec.maxAlternatives = 5;
+          finals = [];
+          stopped = false;
+          active = true;
+          micHintState = '';
+
+          const st = document.getElementById('sr-status');
+          const lt = document.getElementById('sr-live-text');
+          document.getElementById('sr-btn').classList.add('mic-recording');
+          setEq(true);
+          if (st) st.textContent = '● Đang nghe... Hãy đọc to câu tiếng Nga ngay bây giờ!';
+          if (lt) lt.textContent = '';
+
+          rec.onresult = (e) => {
+            let interim = '';
+            for (let i = e.resultIndex; i < e.results.length; i++) {
+              if (e.results[i].isFinal) {
+                for (let j = 0; j < e.results[i].length; j++) finals.push(e.results[i][j].transcript);
+              } else interim += e.results[i][0].transcript;
+            }
+            if (lt) lt.textContent = `Nghe được: “${interim || finals[0] || ''}”`;
+          };
+
+          rec.onerror = (ev) => {
+            const code = ev && ev.error ? ev.error : 'no-speech';
+            stopped = true; active = false; setEq(false);
+            document.getElementById('sr-btn')?.classList.remove('mic-recording');
+            if (code === 'not-allowed' || code === 'service-not-allowed') micHintState = 'not-allowed';
+            else if (code === 'network') micHintState = 'network';
+            else micHintState = 'no-speech';
             renderSpeakCoach(root);
-            return;
-          }
+          };
+
+          rec.onend = () => {
+            active = false; setEq(false);
+            document.getElementById('sr-btn')?.classList.remove('mic-recording');
+            if (finals.length > 0) {
+              finishAiEval(finals);
+              if (st) st.textContent = 'Đã chấm xong! Bấm micro nếu muốn đọc lại.';
+            } else if (!micHintState && st) {
+              st.textContent = 'Chưa nghe rõ câu nào — bấm lại rồi đọc to hơn chút nhé!';
+            }
+          };
+
           try {
-            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            micBlockedHint = '';
-            const ac = ensureAudioCtx() || new (window.AudioContext || window.webkitAudioContext)();
-            const source = ac.createMediaStreamSource(stream);
-            analyser = ac.createAnalyser();
-            analyser.fftSize = 256;
-            source.connect(analyser);
-
-            chunks = [];
-            if (typeof MediaRecorder !== 'undefined') {
-              mediaRecorder = new MediaRecorder(stream);
-              mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
-              mediaRecorder.onstop = () => {
-                if (chunks.length > 0) {
-                  if (userRecAudioUrl) URL.revokeObjectURL(userRecAudioUrl);
-                  userRecAudioUrl = URL.createObjectURL(new Blob(chunks, { type: 'audio/webm' }));
-                }
-              };
-              mediaRecorder.start();
-            }
-
-            if (hasSR) {
-              const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-              rec = new SR();
-              rec.lang = 'ru-RU';
-              rec.interimResults = true;
-              rec.maxAlternatives = 5;
-              let finals = [];
-              rec.onresult = (e) => {
-                let interim = '';
-                for (let i = e.resultIndex; i < e.results.length; i++) {
-                  if (e.results[i].isFinal) {
-                    for (let j = 0; j < e.results[i].length; j++) finals.push(e.results[i][j].transcript);
-                  } else interim += e.results[i][0].transcript;
-                }
-                const lt = document.getElementById('sp-live-text');
-                if (lt) lt.textContent = `Nghe được: "${interim || finals[0] || ''}"`;
-              };
-              rec.onerror = () => { stopRec(); };
-              rec.onend = () => {
-                stopRec();
-                if (finals.length > 0) finishAiEval(finals);
-                else {
-                  const st = document.getElementById('sp-status');
-                  if (st) st.textContent = 'Chưa nghe rõ — bấm micro thử lại nhé!';
-                }
-              };
-              rec.start();
-            }
-
-            recording = true;
-            document.getElementById('sp-mic-btn').classList.add('mic-recording');
-            document.getElementById('sp-status').textContent = '● Đang thu âm... Đọc to câu tiếng Nga rồi bấm dừng!';
-            drawLive();
-          } catch (err) {
-            // Gracefully switch to in-page friendly guide without spamming ugly error popups!
-            micBlockedHint = 'blocked';
+            rec.start();
+          } catch (e) {
+            stopped = true; active = false; setEq(false);
+            micHintState = 'not-allowed';
             renderSpeakCoach(root);
           }
         });
+        gameCleanup = () => { if (active) stopSR(); };
+      }
 
-        gameCleanup = () => { if (recording) stopRec(); };
-      } else if (speakMode === 'shadow') {
+      // MODE 2: PURE RECORDER ONLY (NO SpeechRecognition conflict!)
+      else if (speakMode === 'record') {
+        mb.innerHTML = `
+          <div class="space-y-4">
+            <div class="rounded-2xl overflow-hidden bg-[#1E243B] border-2 border-[#1E243B] h-24 relative">
+              <canvas id="rc-wave" class="w-full h-full block"></canvas>
+              <div id="rc-status" class="absolute inset-0 flex items-center justify-center text-xs font-bold text-slate-200 px-3 pointer-events-none">
+                ${micHintState === 'blocked' ? 'Quyền Micro đang bị chặn ở khung xem trước — mở file trực tiếp bằng Chrome/Edge để ghi âm!' : (hasMicApi ? 'Bấm nút đỏ để ghi âm riêng giọng của bạn (nghe lại so với mẫu!)' : 'Thiết bị không hỗ trợ ghi âm trực tiếp')}
+              </div>
+            </div>
+            <div class="flex justify-center">
+              <button id="rc-btn" class="cel-btn w-20 h-20 rounded-full bg-[#D62839] hover:bg-[#e11d48] text-white flex items-center justify-center">
+                <i data-lucide="circle-dot" class="w-9 h-9"></i>
+              </button>
+            </div>
+          </div>
+        `;
+        const cv = document.getElementById('rc-wave');
+        const ctx = cv.getContext('2d');
+        const rect = cv.parentElement.getBoundingClientRect();
+        cv.width = Math.max(260, Math.floor(rect.width));
+        cv.height = Math.floor(rect.height);
+        const drawIdle = () => {
+          ctx.fillStyle = '#1E243B'; ctx.fillRect(0, 0, cv.width, cv.height);
+          ctx.strokeStyle = '#60A5FA'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(0, cv.height / 2); ctx.lineTo(cv.width, cv.height / 2); ctx.stroke();
+        };
+        drawIdle();
+
+        let mr = null, stream = null, ac = null, analyser = null, rafW = null, recOn = false, chunks = [];
+        const drawWave = () => {
+          if (!recOn || !analyser) return;
+          const buf = new Uint8Array(analyser.frequencyBinCount);
+          analyser.getByteTimeDomainData(buf);
+          ctx.fillStyle = '#1E243B'; ctx.fillRect(0, 0, cv.width, cv.height);
+          ctx.strokeStyle = '#FFE066'; ctx.lineWidth = 4;
+          ctx.beginPath();
+          const sl = cv.width / buf.length;
+          for (let i = 0; i < buf.length; i++) {
+            const y = ((buf[i] / 128.0) * cv.height) / 2;
+            if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(i * sl, y);
+          }
+          ctx.stroke();
+          rafW = requestAnimationFrame(drawWave);
+        };
+        const stopRec = () => {
+          recOn = false;
+          if (rafW) cancelAnimationFrame(rafW);
+          try { if (mr && mr.state !== 'inactive') mr.stop(); } catch (e) {}
+          try { if (stream) stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+          document.getElementById('rc-btn')?.classList.remove('mic-recording');
+          drawIdle();
+        };
+
+        document.getElementById('rc-btn').addEventListener('click', async () => {
+          if (recOn) { stopRec(); return; }
+          if (!hasMicApi) { micHintState = 'blocked'; renderSpeakCoach(root); return; }
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            ac = ensureAudioCtx() || new (window.AudioContext || window.webkitAudioContext)();
+            const srcNode = ac.createMediaStreamSource(stream);
+            analyser = ac.createAnalyser(); analyser.fftSize = 256;
+            srcNode.connect(analyser);
+            chunks = [];
+            mr = new MediaRecorder(stream);
+            mr.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+            mr.onstop = () => {
+              if (chunks.length > 0) {
+                if (userRecAudioUrl) URL.revokeObjectURL(userRecAudioUrl);
+                userRecAudioUrl = URL.createObjectURL(new Blob(chunks, { type: 'audio/webm' }));
+                toast('Đã lưu bản ghi! Bấm "Nghe giọng bạn" để so sánh.', 'ok');
+                renderSpeakCoach(root);
+              }
+            };
+            mr.start();
+            recOn = true;
+            document.getElementById('rc-btn').classList.add('mic-recording');
+            document.getElementById('rc-status').textContent = '● Đang ghi âm... Bấm lại để dừng & nghe lại!';
+            drawWave();
+          } catch (e) {
+            micHintState = 'blocked';
+            renderSpeakCoach(root);
+          }
+        });
+        gameCleanup = () => { if (recOn) stopRec(); };
+      }
+
+      // MODE 3: SHADOWING (ZERO MIC)
+      else if (speakMode === 'shadow') {
         mb.innerHTML = `
           <div class="p-5 rounded-2xl surface-muted space-y-3 text-left">
-            <div class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="repeat" class="w-4 h-4 text-[#D62839]"></i> Bài tập Nhại theo mẫu (Shadowing — chuẩn 100% không cần Mic!)</div>
-            <p class="text-xs text-[var(--text-sub)] leading-relaxed">Bấm <b>Bắt đầu 3 bước</b>: Hệ thống tự phát <b>chậm</b> → đếm ngược <b>3 giây</b> để bạn đọc to theo → phát lại <b>tốc độ chuẩn</b> để tai bạn tự so sánh!</p>
+            <div class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="repeat" class="w-4 h-4 text-[#D62839]"></i> Nhại theo mẫu (Shadowing 3 bước — không cần Mic!)</div>
+            <p class="text-xs text-[var(--text-sub)] leading-relaxed">Bấm <b>Bắt đầu</b>: nghe <b>chậm</b> → nghỉ <b>3 giây</b> cho bạn đọc to theo → nghe lại <b>chuẩn</b> để tai bạn tự chỉnh âm!</p>
             <div class="flex items-center justify-between pt-1">
               <span id="sh-step" class="text-xs font-extrabold text-[#1D4ED8]">Sẵn sàng!</span>
               <button id="sh-start" class="cel-btn px-4 py-2 rounded-xl bg-[#D62839] text-white text-xs font-extrabold">Bắt đầu 3 bước</button>
@@ -4623,20 +4718,23 @@
           shTimer = setTimeout(() => {
             st.textContent = 'Bước 2/3: Đọc to theo nào! (3 giây)';
             shTimer = setTimeout(() => {
-              st.textContent = 'Bước 3/3: Nghe lại tốc độ chuẩn để so sánh!';
+              st.textContent = 'Bước 3/3: Nghe lại tốc độ chuẩn!';
               speakRu(target.plain, 1.0);
               addXp(8, 'Hoàn thành Shadowing!');
             }, 3000);
           }, 2600);
         });
         gameCleanup = () => { if (shTimer) clearTimeout(shTimer); };
-      } else if (speakMode === 'upload') {
+      }
+
+      // MODE 4: UPLOAD AUDIO FILE
+      else if (speakMode === 'upload') {
         mb.innerHTML = `
           <div class="p-5 rounded-2xl surface-muted space-y-3">
-            <div class="font-extrabold text-sm">Tải file ghi âm từ điện thoại / máy tính của bạn</div>
-            <p class="text-xs text-[var(--text-sub)]">Ghi âm bằng ứng dụng Ghi âm có sẵn trên máy rồi tải lên đây để phát song song so sánh với giọng mẫu tiếng Nga!</p>
+            <div class="font-extrabold text-sm">Tải file ghi âm từ điện thoại / máy tính</div>
+            <p class="text-xs text-[var(--text-sub)]">Ghi âm bằng app có sẵn rồi tải lên đây để nghe song song so sánh với giọng mẫu tiếng Nga!</p>
             <label class="cel-btn inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#059669] text-white text-xs font-extrabold cursor-pointer">
-              <i data-lucide="upload" class="w-4 h-4"></i> Chọn file âm thanh (.mp3 / .wav / .m4a)
+              <i data-lucide="upload" class="w-4 h-4"></i> Chọn file (.mp3 / .wav / .m4a)
               <input id="sp-file-in" type="file" accept="audio/*" class="hidden" />
             </label>
           </div>
@@ -4646,14 +4744,17 @@
           if (!f) return;
           if (userRecAudioUrl) URL.revokeObjectURL(userRecAudioUrl);
           userRecAudioUrl = URL.createObjectURL(f);
-          toast('Đã tải file ghi âm! Bấm "Nghe giọng bạn" để so sánh với mẫu.', 'ok');
+          toast('Đã tải file ghi âm! Bấm "Nghe giọng bạn" nhé.', 'ok');
           renderSpeakCoach(root);
         });
-      } else {
+      }
+
+      // MODE 5: MANUAL AI TEXT EVALUATION
+      else {
         mb.innerHTML = `
           <div class="p-5 rounded-2xl surface-muted space-y-3 text-left">
-            <div class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="keyboard" class="w-4 h-4 text-[#1D4ED8]"></i> Chấm điểm AI tức thì (gõ thử câu bạn vừa đọc!)</div>
-            <p class="text-xs text-[var(--text-sub)]">Thử gõ phiên âm hoặc chính tả bạn nhớ (VD: <b>здраствуйте</b> thiếu chữ в) để AI soi từng từ và chấm điểm 0–100!</p>
+            <div class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="keyboard" class="w-4 h-4 text-[#1D4ED8]"></i> Chấm điểm AI tức thì (không cần Mic)</div>
+            <p class="text-xs text-[var(--text-sub)]">Gõ thử câu tiếng Nga bạn vừa đọc (VD: <b>здраствуйте</b> thiếu chữ в) để AI soi từng từ và chấm 0–100!</p>
             <div class="flex gap-2">
               <input id="sp-manual-in" type="text" placeholder="Gõ tiếng Nga tại đây..." class="flex-1 px-3.5 py-2.5 rounded-xl surface-card text-sm font-bold focus:outline-none focus:ring-2 focus:ring-cobalt-500" />
               <button id="sp-manual-btn" class="cel-btn px-5 py-2.5 rounded-xl bg-[#1D4ED8] text-white text-xs font-extrabold">Chấm AI</button>
