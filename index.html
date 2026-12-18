@@ -2001,72 +2001,165 @@
         const slot = document.getElementById('audio-fallback-slot');
         if (slot) slot.innerHTML = msg ? '<div class="audio-status-chip">' + escapeHtml(msg) + '</div>' : '';
       }
+      function cleanTtsText(raw) {
+        return String(raw || '')
+          .normalize('NFD').replace(/\u0301/g, '').normalize('NFC')
+          .replace(/[•|]/g, ' ')
+          .trim();
+      }
+
       function tryOnlineTts(text, speed, btnEl, onFail) {
+        const clean = cleanTtsText(text);
+        if (!clean) { if (onFail) onFail(); return; }
+        const q = encodeURIComponent(clean.slice(0, 180));
+        const urls = [
+          'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ru&q=' + q,
+          'https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=ru&q=' + q
+        ];
+        let idx = 0;
+        let stopped = false;
+
+        function attempt() {
+          if (stopped || idx >= urls.length) {
+            activeHtmlAudio = null;
+            if (onFail) onFail();
+            return;
+          }
+          const url = urls[idx++];
+          try {
+            const audio = new Audio();
+            audio.referrerPolicy = 'no-referrer';
+            audio.preload = 'auto';
+            audio.playbackRate = Math.max(0.6, Math.min(1.25, speed || 0.9));
+            audio.src = url;
+            activeHtmlAudio = audio;
+            let settled = false;
+            const next = function () {
+              if (settled) return;
+              settled = true;
+              if (speechWatchdog) { clearTimeout(speechWatchdog); speechWatchdog = null; }
+              try { audio.pause(); audio.src = ''; } catch (e) { /* ignore */ }
+              activeHtmlAudio = null;
+              attempt();
+            };
+            audio.onplaying = function () {
+              settled = true;
+              if (speechWatchdog) { clearTimeout(speechWatchdog); speechWatchdog = null; }
+              const l = document.getElementById('wave-label'); if (l) l.textContent = 'Google TTS RU';
+              startWaveAnim('speak');
+              setAudioNote('');
+            };
+            audio.onended = function () {
+              stopped = true;
+              if (speechWatchdog) { clearTimeout(speechWatchdog); speechWatchdog = null; }
+              if (btnEl) btnEl.classList.remove('playing');
+              stopWaveAnim();
+              activeHtmlAudio = null;
+            };
+            audio.onerror = next;
+            speechWatchdog = setTimeout(next, 5500);
+            const p = audio.play();
+            if (p && typeof p.catch === 'function') p.catch(next);
+          } catch (err) {
+            attempt();
+          }
+        }
+        attempt();
+      }
+
+      function trySpeechSynth(text, speed, btnEl, onFail) {
+        const clean = cleanTtsText(text);
+        if (!clean || !window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+          if (onFail) onFail();
+          return;
+        }
+        const ruVoice = getBestRussianVoice();
         try {
-          const audio = new Audio();
-          audio.referrerPolicy = 'no-referrer';
-          audio.src = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ru&q=' + encodeURIComponent(text);
-          audio.playbackRate = Math.max(0.6, Math.min(1.25, speed || 0.9));
-          activeHtmlAudio = audio;
-          let failed = false;
-          const failOnce = function () { if (failed) return; failed = true; if (speechWatchdog) { clearTimeout(speechWatchdog); speechWatchdog = null; } activeHtmlAudio = null; if (onFail) onFail(); };
-          audio.onplaying = function () { if (speechWatchdog) { clearTimeout(speechWatchdog); speechWatchdog = null; } const l = document.getElementById('wave-label'); if (l) l.textContent = 'TTS Online'; startWaveAnim('speak'); setAudioNote(''); };
-          audio.onended = function () { if (btnEl) btnEl.classList.remove('playing'); stopWaveAnim(); activeHtmlAudio = null; };
-          audio.onerror = failOnce;
-          speechWatchdog = setTimeout(failOnce, 2200);
-          const p = audio.play(); if (p && p.catch) p.catch(failOnce);
-        } catch (err) { if (onFail) onFail(); }
+          window.speechSynthesis.cancel();
+          if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+        } catch (e) { /* ignore */ }
+        setTimeout(function () {
+          try {
+            const u = new SpeechSynthesisUtterance(clean);
+            if (ruVoice) u.voice = ruVoice;
+            u.lang = ruVoice ? ruVoice.lang : 'ru-RU';
+            u.rate = Math.max(0.55, Math.min(1.25, speed || 0.9));
+            u.pitch = 1.0;
+            let started = false;
+            u.onstart = function () {
+              started = true;
+              if (speechWatchdog) { clearTimeout(speechWatchdog); speechWatchdog = null; }
+              const l = document.getElementById('wave-label');
+              if (l) l.textContent = ruVoice ? ('Giọng máy: ' + ruVoice.name.slice(0, 14)) : 'Giọng máy RU';
+              startWaveAnim('speak');
+              setAudioNote('');
+            };
+            u.onend = function () {
+              if (speechWatchdog) { clearTimeout(speechWatchdog); speechWatchdog = null; }
+              if (btnEl) btnEl.classList.remove('playing');
+              stopWaveAnim();
+            };
+            u.onerror = function () {
+              if (speechWatchdog) { clearTimeout(speechWatchdog); speechWatchdog = null; }
+              if (onFail) onFail();
+            };
+            speechWatchdog = setTimeout(function () {
+              if (!started) {
+                try { window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+                if (onFail) onFail();
+              }
+            }, 3500);
+            window.speechSynthesis.speak(u);
+          } catch (err) {
+            if (onFail) onFail();
+          }
+        }, 45);
       }
 
       function speakRussian(text, btnEl, rate) {
         if (!text) return;
-        const speed = typeof rate === 'number' ? rate : 0.85;
-        stopAllAudio(); getAudioContext();
+        const speed = typeof rate === 'number' ? rate : 0.88;
+        stopAllAudio();
+        getAudioContext();
         if (btnEl) btnEl.classList.add('playing');
         const mode = state.settings.audioMode || 'auto';
         const done = function () { if (btnEl) btnEl.classList.remove('playing'); stopWaveAnim(); };
-        const fallbackSynth = function (note) {
+        const showNoTtsNotice = function (msg) {
+          done();
           const ex = getCurrentExercise();
           if (ex && ex.type === 'listen' && ex.translit && !state.showListenHint) {
             state.showListenHint = true;
             const hs = document.getElementById('listen-hint-slot');
             if (hs) hs.innerHTML = '<div class="listen-hint-chip">Phiên âm: ' + escapeHtml(ex.translit) + '</div>';
           }
-          setAudioNote(note || 'Đang dùng âm mô phỏng tiếng Nga kèm gợi ý phiên âm.');
-          playFormantSynth(text, speed, done);
+          setAudioNote(msg || 'Không phát được giọng TTS tiếng Nga — kiểm tra mạng hoặc cài gói giọng ru-RU trong Windows/trình duyệt.');
+          showToast('Chưa phát được giọng TTS tiếng Nga!');
         };
-        if (mode === 'synth') { fallbackSynth('Chế độ Mô phỏng âm đang bật.'); return; }
-        if (mode === 'online') { tryOnlineTts(text, speed, btnEl, function () { fallbackSynth('TTS Online bị chặn mạng — đã chuyển sang âm mô phỏng.'); }); return; }
-        const canSpeech = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
-        const ruVoice = canSpeech ? getBestRussianVoice() : null;
-        if (canSpeech && (ruVoice || mode === 'speech')) {
-          try { if (window.speechSynthesis.paused) window.speechSynthesis.resume(); } catch (e) { /* ignore */ }
-          setTimeout(function () {
-            try {
-              const u = new SpeechSynthesisUtterance(text);
-              if (ruVoice) u.voice = ruVoice;
-              u.lang = ruVoice ? ruVoice.lang : 'ru-RU'; u.rate = speed;
-              let started = false;
-              u.onstart = function () { started = true; if (speechWatchdog) { clearTimeout(speechWatchdog); speechWatchdog = null; } const l = document.getElementById('wave-label'); if (l) l.textContent = 'Giọng máy RU'; startWaveAnim('speak'); setAudioNote(''); };
-              u.onend = done;
-              u.onerror = function () {
-                if (speechWatchdog) { clearTimeout(speechWatchdog); speechWatchdog = null; }
-                if (mode === 'speech') fallbackSynth('Giọng máy gặp lỗi — đã phát âm mô phỏng.');
-                else tryOnlineTts(text, speed, btnEl, function () { fallbackSynth('Đã bật âm mô phỏng & phiên âm dự phòng.'); });
-              };
-              speechWatchdog = setTimeout(function () {
-                if (!started) {
-                  try { window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
-                  if (mode === 'speech') fallbackSynth('Giọng máy không phản hồi — đã bật âm mô phỏng.');
-                  else tryOnlineTts(text, speed, btnEl, function () { fallbackSynth('Đã bật âm mô phỏng & phiên âm dự phòng.'); });
-                }
-              }, 1100);
-              window.speechSynthesis.speak(u);
-            } catch (err) { fallbackSynth('Đã bật âm mô phỏng & phiên âm dự phòng.'); }
-          }, 40);
+
+        if (mode === 'synth') {
+          setAudioNote('Đang bật chế độ Mô phỏng âm thủ công trong Cài đặt.');
+          playFormantSynth(text, speed, done);
           return;
         }
-        tryOnlineTts(text, speed, btnEl, function () { fallbackSynth('Chưa có giọng Nga trên máy — đã bật âm mô phỏng & phiên âm.'); });
+        if (mode === 'speech') {
+          trySpeechSynth(text, speed, btnEl, function () {
+            tryOnlineTts(text, speed, btnEl, function () { showNoTtsNotice(); });
+          });
+          return;
+        }
+        if (mode === 'online') {
+          tryOnlineTts(text, speed, btnEl, function () {
+            trySpeechSynth(text, speed, btnEl, function () { showNoTtsNotice(); });
+          });
+          return;
+        }
+        // AUTO mode: Try real Google TTS FIRST (clear native Russian voice everywhere), then browser SpeechSynthesis.
+        // Never silently play robotic formant synth!
+        tryOnlineTts(text, speed, btnEl, function () {
+          trySpeechSynth(text, speed, btnEl, function () {
+            showNoTtsNotice();
+          });
+        });
       }
 
       /* Mic Engine */
